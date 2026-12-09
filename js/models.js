@@ -751,3 +751,132 @@ export function owl() {
   const glow = glowSprite('#ffd75a', 0.7, 0); glow.position.set(0, 0.52, 0.2); g.add(glow);
   return { group: g, glow };
 }
+
+// ---------- Bigfoot, footprints, poisonous plants and rare treasures ----------
+// Bigfoot faces +z; origin at its feet. Arms and legs are separate groups so it can walk.
+export function bigfoot() {
+  const g = new THREE.Group();
+  const fur = '#6a4a32', dark = '#40291b', face = '#8a6a52';
+  g.add(mesh(merge([
+    part(new THREE.SphereGeometry(0.42, 8, 6), fur, { p: [0, 1.08, 0], s: [1.15, 0.9, 0.85], shade: [0.6, 1.0] }),
+    part(new THREE.CapsuleGeometry(0.44, 0.62, 3, 8), fur, { p: [0, 1.55, 0], s: [1.15, 1, 0.82], shade: [0.65, 1.1] }),
+    part(new THREE.SphereGeometry(0.36, 8, 6), fur, { p: [0, 1.98, -0.04], s: [1.6, 0.7, 1.0] }),            // hunched shoulders
+    part(new THREE.SphereGeometry(0.27, 8, 7), fur, { p: [0, 2.22, 0.1], s: [1, 1.1, 1] }),                   // head
+    part(new THREE.ConeGeometry(0.16, 0.22, 6), dark, { p: [0, 2.44, 0.02] }),                                // pointed crown
+    part(new THREE.SphereGeometry(0.17, 7, 6), face, { p: [0, 2.17, 0.27], s: [1, 0.95, 0.55] }),            // face
+    part(new THREE.SphereGeometry(0.07, 5, 4), dark, { p: [0, 2.28, 0.33], s: [2.2, 0.6, 0.8] }),            // brow
+    part(new THREE.SphereGeometry(0.05, 5, 4), dark, { p: [0, 2.14, 0.38] }),                                 // nose
+  ])));
+  const eyes = new THREE.Mesh(merge([
+    part(new THREE.SphereGeometry(0.04, 6, 5), '#ffd27a', { p: [0.075, 2.22, 0.37] }),
+    part(new THREE.SphereGeometry(0.04, 6, 5), '#ffd27a', { p: [-0.075, 2.22, 0.37] }),
+  ]), MAT.glow);
+  g.add(eyes);
+  const limb = (px, py, len, r, foot) => {
+    const L = new THREE.Group(); L.position.set(px, py, 0);
+    const parts = [part(new THREE.CapsuleGeometry(r, len, 3, 7), fur, { p: [0, -len / 2 - r * 0.4, 0], shade: [0.55, 1] })];
+    if (foot) parts.push(part(new THREE.BoxGeometry(0.24, 0.1, 0.42), dark, { p: [0, -len - r - 0.02, 0.1] }));
+    else parts.push(part(new THREE.SphereGeometry(r * 1.25, 6, 5), dark, { p: [0, -len - r * 0.9, 0.04] }));
+    L.add(mesh(merge(parts)));
+    g.add(L);
+    return L;
+  };
+  const legL = limb(0.24, 0.98, 0.62, 0.17, true), legR = limb(-0.24, 0.98, 0.62, 0.17, true);
+  const armL = limb(0.62, 1.95, 0.95, 0.13, false), armR = limb(-0.62, 1.95, 0.95, 0.13, false);
+  armL.rotation.z = 0.12; armR.rotation.z = -0.12;
+  g.scale.setScalar(1.12);
+  return { group: g, legL, legR, armL, armR, eyes };
+}
+// a big flat footprint lying in the XZ plane, toes towards +z (mirror x for the other foot)
+export function footprint() {
+  const c = '#24180f', F = (r, sx, sz, x, z) => part(new THREE.CircleGeometry(r, 10), c, { r: [-Math.PI / 2, 0, 0], s: [sx, sz, 1], p: [x, 0, z] });
+  const p = [F(0.13, 1, 1.25, 0.01, -0.18), F(0.12, 1.05, 2.0, -0.01, 0.02), F(0.15, 1.05, 1.0, -0.03, 0.16)];
+  [[-0.12, 0.34, 0.05], [-0.04, 0.37, 0.042], [0.035, 0.355, 0.038], [0.095, 0.32, 0.034], [0.14, 0.27, 0.03]].forEach(([x, z, r]) => p.push(F(r, 1, 1.2, x, z)));
+  return merge(p);
+}
+Object.assign(ITEM, {
+  deathcap() {
+    const p = [];
+    for (let i = 0; i < 2; i++) {
+      const x = i * 0.2 - 0.05, z = i * 0.06, s = 1 - i * 0.28;
+      p.push(part(new THREE.CylinderGeometry(0.03 * s, 0.05 * s, 0.26 * s, 7), '#efeedd', { p: [x, 0.13 * s, z] }));
+      p.push(part(new THREE.CylinderGeometry(0.06 * s, 0.05 * s, 0.03 * s, 7), '#e4e3cf', { p: [x, 0.18 * s, z] }));   // skirt
+      p.push(part(new THREE.SphereGeometry(0.15 * s, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2), '#c4cc96', { p: [x, 0.25 * s, z], s: [1, 0.55, 1] }));
+      p.push(part(new THREE.SphereGeometry(0.06 * s, 6, 4), '#f2f0e4', { p: [x, 0.02, z], s: [1, 0.5, 1] }));         // cup at the base
+    }
+    return merge(p);
+  },
+  nightshade() {
+    const p = [part(new THREE.IcosahedronGeometry(0.26, 0), '#355e2a', { s: [1.1, 0.8, 1.1], p: [0, 0.2, 0] })];
+    for (let i = 0; i < 6; i++) { const a = i * 1.05; p.push(part(new THREE.SphereGeometry(0.055, 6, 5), '#0e0a12', { p: [Math.cos(a) * 0.24, 0.24 + (i % 2) * 0.07, Math.sin(a) * 0.24] })); }
+    for (let i = 0; i < 3; i++) { const a = i * 2.1 + 0.5; p.push(part(new THREE.ConeGeometry(0.05, 0.09, 5), '#7a4a8a', { p: [Math.cos(a) * 0.16, 0.4, Math.sin(a) * 0.16], r: [Math.PI, 0, 0] })); }
+    return merge(p);
+  },
+  yew() {
+    const p = [part(new THREE.CylinderGeometry(0.04, 0.06, 0.3, 5), '#5a3a26', { p: [0, 0.15, 0] }),
+      part(new THREE.ConeGeometry(0.32, 0.55, 7), '#1f3d26', { p: [0, 0.5, 0], shade: [0.7, 1.1] }),
+      part(new THREE.ConeGeometry(0.24, 0.4, 7), '#24452b', { p: [0, 0.78, 0] })];
+    for (let i = 0; i < 9; i++) { const a = i * 0.7, r = 0.2 + (i % 3) * 0.05; p.push(part(new THREE.SphereGeometry(0.035, 5, 4), '#e0202a', { p: [Math.cos(a) * r, 0.36 + (i % 4) * 0.1, Math.sin(a) * r] })); }
+    return merge(p);
+  },
+  foxglove() {
+    const p = [part(new THREE.IcosahedronGeometry(0.2, 0), '#4f7d34', { s: [1.4, 0.4, 1.4], p: [0, 0.06, 0] }),
+      part(new THREE.CylinderGeometry(0.015, 0.022, 0.9, 5), '#4a7a30', { p: [0, 0.45, 0] })];
+    for (let i = 0; i < 8; i++) {
+      const y = 0.38 + i * 0.065, a = i * 2.4, s = 1 - i * 0.07;
+      p.push(part(new THREE.ConeGeometry(0.045 * s, 0.1 * s, 6, 1, true), i % 2 ? '#c056b8' : '#a8449e', { p: [Math.cos(a) * 0.05, y, Math.sin(a) * 0.05], r: [Math.PI + 0.5, a, 0] }));
+    }
+    return merge(p);
+  },
+  antler() {
+    return merge([
+      rod([-0.3, 0.03, 0], [0.3, 0.06, 0.05], 0.03, '#d9c9a6', { r2: 0.02 }),
+      rod([-0.05, 0.04, 0.02], [0.05, 0.22, 0.12], 0.02, '#d9c9a6', { r2: 0.012 }),
+      rod([0.15, 0.05, 0.03], [0.25, 0.2, -0.05], 0.018, '#d9c9a6', { r2: 0.01 }),
+      rod([0.3, 0.06, 0.05], [0.42, 0.18, 0.12], 0.016, '#e8dcc0', { r2: 0.008 }),
+      part(new THREE.SphereGeometry(0.05, 6, 5), '#b8a682', { p: [-0.31, 0.03, 0] }),
+    ]);
+  },
+  fossil() {
+    const p = [part(new THREE.IcosahedronGeometry(0.26, 0), '#8e8a80', { s: [1, 0.35, 0.85], p: [0, 0.06, 0] })];
+    for (let i = 0; i < 14; i++) { const a = i * 0.55, r = 0.03 + i * 0.011; p.push(part(new THREE.SphereGeometry(0.018 + i * 0.0018, 5, 4), '#d7cdb6', { p: [Math.cos(a) * r, 0.13, Math.sin(a) * r] })); }
+    return merge(p);
+  },
+  arrowhead() {
+    return merge([
+      part(new THREE.IcosahedronGeometry(0.2, 0), '#6f7a52', { s: [1.2, 0.3, 1], p: [0, 0.03, 0] }),
+      tris([[0, 0.1, 0.2], [-0.07, 0.1, -0.05], [0.07, 0.1, -0.05], [0, 0.1, 0.2], [0.07, 0.1, -0.05], [-0.07, 0.1, -0.05]], '#3c3f4a'),
+      part(new THREE.BoxGeometry(0.05, 0.02, 0.05), '#2e3038', { p: [0, 0.1, -0.08] }),
+    ]);
+  },
+  crystal() {
+    const p = [part(new THREE.IcosahedronGeometry(0.16, 0), '#7a7268', { s: [1.4, 0.5, 1.2], p: [0, 0.04, 0] })];
+    [[0, 0, 0.28, 0, 0], [0.08, 0.04, 0.2, 0.4, 0.3], [-0.07, -0.03, 0.22, -0.4, -0.2], [0.02, -0.09, 0.16, 0.1, -0.5]].forEach(([x, z, h, rx, rz]) => {
+      p.push(part(new THREE.CylinderGeometry(0.035, 0.04, h, 6), '#d8c8ff', { p: [x, 0.06 + h / 2, z], r: [rx * 0.5, 0, rz * 0.5] }));
+      p.push(part(new THREE.ConeGeometry(0.035, 0.07, 6), '#f2eaff', { p: [x + rz * -0.1 * h, 0.06 + h + 0.03, z + rx * 0.1 * h], r: [rx * 0.5, 0, rz * 0.5] }));
+    });
+    return merge(p);
+  },
+  clover() {
+    const p = [part(new THREE.IcosahedronGeometry(0.2, 0), '#4c8a34', { s: [1.4, 0.25, 1.4], p: [0, 0.03, 0] }),
+      part(new THREE.CylinderGeometry(0.008, 0.01, 0.16, 4), '#3f7a2a', { p: [0, 0.1, 0] })];
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.3; p.push(part(new THREE.CircleGeometry(0.055, 8), '#56b44a', { r: [-Math.PI / 2 + 0.25, 0, 0], p: [Math.cos(a) * 0.055, 0.18, Math.sin(a) * 0.055] })); }
+    return merge(p);
+  },
+  nest() {
+    return merge([
+      part(new THREE.TorusGeometry(0.15, 0.065, 5, 12), '#7a5836', { r: [Math.PI / 2, 0, 0], p: [0, 0.07, 0], shade: [0.7, 1.1] }),
+      part(new THREE.CylinderGeometry(0.13, 0.1, 0.05, 10), '#5a3f26', { p: [0, 0.03, 0] }),
+      rod([-0.2, 0.08, 0.05], [0.22, 0.12, -0.04], 0.008, '#8e6c44'), rod([-0.1, 0.12, -0.18], [0.12, 0.09, 0.2], 0.008, '#8e6c44'),
+      part(new THREE.SphereGeometry(0.035, 6, 5), '#cfe0e6', { p: [0.03, 0.07, 0.02], s: [1, 1.3, 1] }),
+    ]);
+  },
+  snakeskin() {
+    const p = [];
+    for (let i = 0; i < 12; i++) {
+      const t = i / 11, x = -0.35 + t * 0.7, z = Math.sin(t * Math.PI * 2.4) * 0.1;
+      p.push(part(new THREE.SphereGeometry(0.035 - t * 0.015, 5, 4), i % 2 ? '#d9ceb0' : '#c4b896', { p: [x, 0.025, z], s: [1.6, 0.5, 1] }));
+    }
+    return merge(p);
+  },
+});

@@ -230,6 +230,13 @@ export class GameAudio {
         T(390, 0.6, { vol: 0.26, to: 330, a: 0.06, delay: 1.0, pan: p });
         break;
       }
+      case 'coin': T(988, 0.07, { vol: 0.16, type: 'square' }); T(1319, 0.28, { vol: 0.14, type: 'square', delay: 0.07 }); T(2637, 0.2, { vol: 0.05, delay: 0.08 }); break;
+      case 'treasure': [784, 988, 1175, 1568, 1976].forEach((f, i) => T(f, 0.25, { vol: 0.12, type: 'triangle', delay: i * 0.06 })); for (let i = 0; i < 6; i++) T(2500 + Math.random() * 2500, 0.1, { vol: 0.05, delay: 0.2 + i * 0.06 }); break;
+      case 'knock3': { const p = opt.pan || 0; for (let i = 0; i < 3; i++) { T(150, 0.09, { vol: 0.3, to: 110, type: 'triangle', delay: i * 0.42, pan: p }); N(0.05, { type: 'lowpass', f: 900, vol: 0.25, delay: i * 0.42, pan: p }); } break; }
+      case 'bfcall': { const p = opt.pan || 0; T(300, 1.3, { vol: 0.1, to: 210, a: 0.35, type: 'triangle', pan: p }); T(240, 1.5, { vol: 0.09, to: 160, a: 0.35, delay: 1.2, type: 'triangle', pan: p }); break; }
+      case 'rustle': { const p = opt.pan || 0; for (let i = 0; i < 4; i++) N(0.14, { f: 1400 + Math.random() * 900, q: 0.7, vol: (opt.vol || 0.22) * (1 - i * 0.15), delay: i * 0.13, pan: p }); N(0.12, { type: 'lowpass', f: 300, vol: 0.12, delay: 0.25, pan: p }); break; }
+      case 'thud': { const p = opt.pan || 0; T(65, 0.18, { vol: opt.vol || 0.3, to: 45, pan: p }); N(0.08, { type: 'lowpass', f: 400, vol: (opt.vol || 0.3) * 0.6, pan: p }); break; }
+      case 'yuck': T(260, 0.35, { vol: 0.16, to: 150, type: 'sawtooth' }); N(0.3, { type: 'lowpass', f: 700, vol: 0.2, delay: 0.05 }); break;
       case 'yawn': T(320, 0.9, { vol: 0.08, to: 180, a: 0.2 }); break;
       case 'tummy': T(90, 0.5, { vol: 0.25, to: 60, type: 'triangle' }); T(70, 0.4, { vol: 0.2, to: 110, delay: 0.4, type: 'triangle' }); break;
     }

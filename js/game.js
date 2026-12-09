@@ -33,7 +33,19 @@ const NATURE_DEF = [
   ['mushroom', '🍄', 'Mushroom', 'Chanterelle'], ['toadstool', '🍄', 'Toadstool', 'Fly agaric'], ['pinecone', '🌲', 'Pine cone', 'Pine cone'],
   ['acorn', '🌰', 'Acorn', 'Acorn'], ['feather', '🪶', 'Feather', 'Jay feather'], ['fish', '🐟', 'Fish', 'Fish'], ['trout', '🐠', 'Trout', 'Brown trout'],
   ['deer', '🦌', 'Deer', 'Roe deer'], ['rabbit', '🐇', 'Rabbit', 'Rabbit'], ['squirrel', '🐿️', 'Squirrel', 'Red squirrel'], ['fox', '🦊', 'Fox', 'Red fox'], ['owl', '🦉', 'Owl', 'Tawny owl'],
+  ['bigfoot', '👣', 'Bigfoot', 'Bigfoot'],
+  ['deathcap', '🍄', 'Death cap', 'Death cap'], ['nightshade', '🫐', 'Deadly nightshade', 'Deadly nightshade'], ['yew', '🌲', 'Yew berries', 'Yew berries'], ['foxglove', '🌸', 'Foxglove', 'Foxglove'],
+  ['antler', '🦴', 'Antler', 'Shed antler'], ['fossil', '🐚', 'Fossil', 'Ammonite fossil'], ['arrowhead', '🏹', 'Arrowhead', 'Flint arrowhead'], ['crystal', '💎', 'Crystal', 'Quartz crystal'],
+  ['clover', '🍀', 'Four-leaf clover', 'Four-leaf clover'], ['nest', '🐦', "Bird's nest", 'Abandoned nest'], ['snakeskin', '🐍', 'Snake skin', 'Shed snake skin'],
 ];
+// poisonous look-alikes, and what you see before you know the name
+const POISON = new Set(['toadstool', 'deathcap', 'nightshade', 'yew', 'foxglove']);
+const CHECK = {
+  blackberry: 'Dark purple berries on a prickly bush', blueberry: 'Small blue berries on a low bush', hazelnut: 'Brown nuts on the ground',
+  toadstool: 'A red mushroom with white spots', deathcap: 'A pale, greenish-white mushroom', nightshade: 'Shiny black berries on a leafy plant',
+  yew: 'Bright red berries on a dark green bush', foxglove: 'Tall purple flowers shaped like bells',
+};
+const RARE = ['antler', 'fossil', 'arrowhead', 'crystal', 'clover', 'nest', 'snakeskin'];
 const CHAPTERS = ['arrive', 'pitch', 'wood', 'dusk', 'dinner', 'night', 'sleep', 'morning'];
 
 export class Game {
@@ -47,6 +59,7 @@ export class Game {
     this.S = {
       stars: 0, starsTotal: 0, hunger: 75, inv: { sandwich: 2, apple: 1, granola: 1, sausage: 3, marshmallows: 1 },
       flags: {}, found: {}, words: new Set(), upgrades: new Set(), fishCaught: 0,
+      coins: 0, coinsTotal: 0, prints: 0, bfSeen: 0, known: {}, sick: 0, poisonSpotted: 0, rareFound: 0,
       tinder: 0, kindling: 0, logs: 0, extraLogs: 0, debris: 5, pegs: 0, ropes: 0, litter: 5, chapter: '', step: '', spotTries: 0,
     };
     this.objText = ''; this.objTarget = null; this.bIdx = 0; this.bCool = 0; this.lastProgress = 0; this.t = 0;
@@ -65,6 +78,10 @@ export class Game {
   }
   setPaused(on) { this.paused = on; this.input.enabled = !on && !this.locked; if (on) this.input.reset(); }
   addStars(n) { this.S.stars += n; this.S.starsTotal += n; this.ui.stars(this.S.stars, true); this.audio.sfx('stars'); this.lastProgress = this.t; }
+  addCoins(n) { this.S.coins += n; this.S.coinsTotal += n; this.ui.coins(this.S.coins, true); this.audio.sfx('coin'); this.lastProgress = this.t; }
+  swapCoins() { const S = this.S, n = S.coins; if (!n) return; S.coins = 0; S.stars += n * 5; this.ui.coins(0); this.ui.stars(S.stars, true); this.audio.sfx('stars'); this.ui.toast(`🪙 ${n} → ⭐ ${n * 5}`); }
+  panTo(x, z) { const p = this.player.pos; return clamp(Math.sin(Math.atan2(x - p.x, z - p.z) - Math.atan2(-Math.sin(this.player.yaw), -Math.cos(this.player.yaw))), -0.9, 0.9); }
+  flash() { const fl = document.getElementById('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); }
   learn(w) { this.S.words.add(w); }
   found(id) { if (!this.S.found[id]) { this.S.found[id] = true; return true; } return false; }
   get NATURE() { const k = this.level === 'y7' ? 3 : 2; return NATURE_DEF.map(n => ({ id: n[0], emoji: n[1], name: n[k] })); }
@@ -230,6 +247,8 @@ export class Game {
     this.addIt({ x: P.blanket.x, z: P.blanket.z, y: CAMP_Y + 0.3, r: 2.6, pick: 90, dyn: () => (this.S.chapter === 'night' && !this.S.flags.stars ? { label: 'Look at the stars', icon: '✨', fn: () => this.doStars() } : null) });
     this.spawnForage();
     this.spawnFauna();
+    this.spawnRare();
+    this.spawnBigfoot();
   }
 
   // ---------- staged tent / fire actions ----------
@@ -399,8 +418,8 @@ export class Game {
   // ---------- foraging ----------
   spawnForage() {
     const R = rng(77);
-    const counts = { blackberry: 6, blueberry: 6, hazelnut: 5, mushroom: 5, toadstool: 4, pinecone: 5, acorn: 5, feather: 4 };
-    const scale = { blackberry: 1.1, blueberry: 1.4, hazelnut: 2, mushroom: 2, toadstool: 1.8, pinecone: 2, acorn: 2.2, feather: 2.2 };
+    const counts = { blackberry: 6, blueberry: 6, hazelnut: 5, mushroom: 5, toadstool: 4, pinecone: 5, acorn: 5, feather: 4, deathcap: 3, nightshade: 4, yew: 3, foxglove: 3 };
+    const scale = { blackberry: 1.1, blueberry: 1.4, hazelnut: 2, mushroom: 2, toadstool: 1.8, pinecone: 2, acorn: 2.2, feather: 2.2, deathcap: 1.9, nightshade: 1.2, yew: 1.3, foxglove: 1.5 };
     const col = this.world.col;
     const spot = (nearPath) => {
       for (let k = 0; k < 200; k++) {
@@ -420,6 +439,7 @@ export class Game {
       return [30, 30];
     };
     const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
+    this.poisonIts = [];
     for (const [type, n] of Object.entries(counts)) {
       const im = new THREE.InstancedMesh(M.ITEM[type](), M.MAT.flat, n);
       for (let i = 0; i < n; i++) {
@@ -428,26 +448,240 @@ export class Game {
         _q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), R() * 6.28);
         _s.setScalar(scale[type]);
         im.setMatrixAt(i, _m.compose(_p.set(x, y, z), _q, _s));
-        const it = this.addIt({ x, z, y: y + 0.35, r: 2.3, pick: 56, label: this.forageLabel(type), icon: '🧺', glow: type === 'toadstool' ? '#ff9a7a' : '#ffe08a', glowSize: 8,
+        const it = this.addIt({ x, z, y: y + 0.35, r: 2.3, pick: 56, label: this.forageLabel(type), icon: CHECK[type] ? '🔍' : '🧺', glow: '#ffe08a', glowSize: 8,
           on: () => this.S.chapter !== 'sleep', use: () => this.collect(type, im, i, it) });
+        it.type = type;
+        Object.defineProperty(it, 'label', { get: () => this.forageLabel(type) });
+        if (POISON.has(type)) this.poisonIts.push(it);
       }
       im.computeBoundingSphere(); this.scene.add(im);
     }
   }
-  forageLabel(type) { return { blackberry: 'Pick berries', blueberry: 'Pick berries', hazelnut: 'Pick up nuts', mushroom: 'Pick mushrooms', toadstool: 'Look closely', pinecone: 'Collect it', acorn: 'Collect it', feather: 'Collect it' }[type]; }
-  collect(type, im, i, it) {
-    const S = this.S;
+  forageLabel(type) {
+    if (POISON.has(type) || type === 'blackberry' || type === 'blueberry') return this.S.known[type] && !POISON.has(type) ? 'Pick berries' : 'Look closely';
+    return { hazelnut: 'Pick up nuts', mushroom: 'Pick mushrooms', pinecone: 'Collect it', acorn: 'Collect it', feather: 'Collect it' }[type];
+  }
+  poisonLine(type) { return type === 'toadstool' ? 'f_toadstool' : 'p_' + type; }
+  async collect(type, im, i, it) {
+    const S = this.S, poison = POISON.has(type), emo = this.NATURE.find(x => x.id === type).emoji, name = this.natureName(type);
+    if (CHECK[type] && !S.known[type]) {
+      // first time you meet each kind of berry, nut or mushroom: is it safe to eat?
+      const ans = await this.ui.choose('🤔 Is it safe to eat?', [{ label: 'Safe to eat', icon: '😋', value: 'eat' }, { label: 'Poisonous!', icon: '☠️', value: 'leave' }], `${emo} ${CHECK[type]}`);
+      if (!ans || it.dead) return;
+      S.known[type] = true;
+      if (poison) {
+        it.dead = true; this.found(type);
+        if (ans === 'leave') {
+          S.poisonSpotted++;
+          this.audio.sfx('good'); this.addStars(6); this.addCoins(1);
+          this.ui.toast(`☠️ Right! ${name}: poisonous! +6 ⭐ +1 🪙`);
+          this.audio.say(this.poisonLine(type), 'react');
+        } else this.getSick(type);
+        return;
+      }
+      if (ans === 'leave') { this.audio.say('p_safe', 'react'); this.ui.toast(`✅ ${name}: these are safe to eat`); }
+      else this.audio.sfx('good');
+    } else if (poison) {
+      it.dead = true; this.found(type); S.poisonSpotted++;
+      this.audio.sfx('bad'); this.addStars(1);
+      this.ui.toast(`☠️ ${name}: poisonous! Leave it. +1 ⭐`);
+      return;
+    }
     it.dead = true;
     const first = this.found(type);
-    if (type !== 'toadstool') {
-      im.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0)); im.instanceMatrix.needsUpdate = true;
-      this.audio.sfx('pickup');
-      if (FOOD[type]) S.inv[type] = (S.inv[type] || 0) + 1;
-    } else this.audio.sfx('bad');
+    im.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0)); im.instanceMatrix.needsUpdate = true;
+    this.audio.sfx('pickup');
+    if (FOOD[type]) S.inv[type] = (S.inv[type] || 0) + 1;
     this.world.fx.burst(it.x, it.y, it.z, '#ffe08a', 8, 1, 4, 0.6);
     const n = first ? 5 : 2; this.addStars(n);
-    this.ui.toast(`${this.NATURE.find(x => x.id === type).emoji} ${this.natureName(type)} ${type === 'toadstool' ? '(poisonous! leave it)' : FOOD[type] ? '→ 🎒' : ''} +${n} ⭐`);
+    this.ui.toast(`${emo} ${name} ${FOOD[type] ? '→ 🎒' : ''} +${n} ⭐`);
     if (first) this.say('f_' + type);
+  }
+  getSick(type) {
+    const S = this.S;
+    S.sick = 30; S.hunger = Math.max(0, S.hunger - 15);
+    this.audio.sfx('yuck'); setTimeout(() => this.audio.sfx('tummy'), 600);
+    this.ui.toast(`🤢 Yuck! ${this.natureName(type)}: poisonous! −15 food`);
+    const line = this.poisonLine(type);
+    this.audio.say('p_sick', 'react').then(ok => { if (ok) this.audio.say(line, 'soon'); });
+  }
+
+  // ---------- rare treasures near the edge of the map ----------
+  spawnRare() {
+    const R = rng(909), col = this.world.col;
+    RARE.forEach((type, k) => {
+      let x = 60, z = 60;
+      for (let t = 0; t < 300; t++) {
+        const a = (k / RARE.length) * Math.PI * 2 + 0.4 + (R() - 0.5) * 0.7, d = 73 + R() * 10;
+        x = Math.cos(a) * d; z = Math.sin(a) * d;
+        if (streamS(x, z) < streamW(z) + 2 || col.blocked(x, z, 1.2)) continue;
+        break;
+      }
+      const y = height(x, z);
+      const m = M.mesh(M.ITEM[type]()); m.scale.setScalar(2.2); m.rotation.y = R() * 6.28;
+      m.position.set(x, y, z); this.scene.add(m);
+      const it = this.addIt({ x, z, y: y + 0.4, r: 2.4, pick: 60, label: 'Rare treasure!', icon: '✨', glow: '#d9a8ff', glowSize: 10,
+        on: () => this.S.chapter !== 'sleep', use: () => this.collectRare(type, m, it) });
+    });
+  }
+  collectRare(type, m, it) {
+    const S = this.S;
+    it.dead = true; m.visible = false; this.found(type); S.rareFound++;
+    this.audio.sfx('treasure'); this.addCoins(3); this.addStars(8);
+    for (let i = 0; i < 3; i++) setTimeout(() => this.world.fx.burst(it.x, it.y, it.z, ['#d9a8ff', '#ffe08a', '#9fe0ff'][i], 12, 1.4, 6, 0.9), i * 160);
+    this.ui.toast(`${this.NATURE.find(x => x.id === type).emoji} ${this.natureName(type)}! Rare treasure! +3 🪙 +8 ⭐`);
+    this.audio.say('r_' + type, 'react');
+  }
+
+  // ---------- Bigfoot ----------
+  spawnBigfoot() {
+    const m = M.bigfoot(); m.group.visible = false; this.scene.add(m.group);
+    const B = this.bf = { m, state: 'off', x: 0, z: -60, yaw: 0, t: 0, ph: 0, wait: 0, dx: 0, dz: 1, stepD: 0, left: false, rustle: 6, spotted: false, script: null };
+    B.it = this.addIt({ x: 0, z: -60, y: -50, r: 40, range: 50, pick: 80, label: 'Bigfoot!', icon: '👣',
+      on: () => (B.state === 'lurk' || B.state === 'leave') && !B.spotted && !B.script, use: () => this.spotBigfoot() });
+    const N = 48, im = new THREE.InstancedMesh(M.footprint(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.88, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), N);
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < N; i++) im.setMatrixAt(i, zero);
+    im.frustumCulled = false; im.renderOrder = 2; this.scene.add(im);
+    this.prints = { im, slots: [] };
+    for (let i = 0; i < N; i++) {
+      const sl = { i, on: false, used: false, t: 0 };
+      sl.it = this.addIt({ x: 0, z: 0, y: -50, r: 2.4, pick: 55, label: 'Photo of the footprint', icon: '📷', glow: '#f6e2b0', glowSize: 5,
+        on: () => sl.on && this.S.chapter !== 'sleep', use: () => this.collectPrint(sl) });
+      this.prints.slots.push(sl);
+    }
+  }
+  placePrint(x, z, yaw, left) {
+    if (streamS(x, z) < streamW(z) + 0.6 || Math.hypot(x, z) > 88) return;
+    const PR = this.prints, sl = PR.slots.find(q => !q.used) || PR.slots.find(q => !q.on) || PR.slots.reduce((a, b) => (a.t < b.t ? a : b));
+    const y = groundY(x, z), e = 0.35, up = new THREE.Vector3(0, 1, 0);
+    const n = new THREE.Vector3(height(x - e, z) - height(x + e, z), 2 * e, height(x, z - e) - height(x, z + e)).normalize();
+    const q = new THREE.Quaternion().setFromUnitVectors(up, n).multiply(new THREE.Quaternion().setFromAxisAngle(up, yaw));
+    PR.im.setMatrixAt(sl.i, new THREE.Matrix4().compose(new THREE.Vector3(x, y + 0.07, z), q, new THREE.Vector3(left ? -1 : 1, 1, 1)));
+    PR.im.instanceMatrix.needsUpdate = true;
+    sl.on = true; sl.used = true; sl.t = this.t; sl.it.x = x; sl.it.z = z; sl.it.y = y + 0.25; sl.it.dead = false;
+    this.world.fx.moveGlow(sl.it.glow, x, y + 0.22, z);
+  }
+  trail(x0, z0, dir, n) {
+    for (let j = 0; j < n; j++) {
+      const sd = j % 2 ? 0.22 : -0.22;
+      this.placePrint(x0 + Math.sin(dir) * j * 1.3 + Math.cos(dir) * sd, z0 + Math.cos(dir) * j * 1.3 - Math.sin(dir) * sd, dir, j % 2 === 1);
+    }
+  }
+  placeTrails() {
+    // a few old trails out in the forest, waiting to be found
+    const R = rng(4242), col = this.world.col, made = [];
+    for (let k = 0; k < 200 && made.length < 3; k++) {
+      const a = R() * Math.PI * 2, d = 26 + R() * 42, x = Math.cos(a) * d, z = Math.sin(a) * d;
+      if (streamS(x, z) < streamW(z) + 3 || col.blocked(x, z, 1) || made.some(([mx, mz]) => Math.hypot(mx - x, mz - z) < 22)) continue;
+      made.push([x, z]);
+      this.trail(x, z, Math.atan2(x, z) + (R() - 0.5) * 1.6, 6);
+    }
+  }
+  collectPrint(sl) {
+    const S = this.S;
+    sl.on = false; sl.it.dead = true;
+    S.prints++;
+    this.audio.sfx('click'); this.flash(); this.addCoins(1);
+    this.world.fx.burst(sl.it.x, sl.it.y, sl.it.z, '#ffd56a', 10, 1, 4, 0.7);
+    this.ui.toast(`📷 Bigfoot footprint! +1 🪙`);
+    if (!S.flags.bfPrint) { S.flags.bfPrint = true; this.audio.say('bf_print', 'react'); }
+  }
+  bfLurk(forward) {
+    const B = this.bf, p = this.player.pos, col = this.world.col;
+    const base = Math.atan2(-Math.sin(this.player.yaw), -Math.cos(this.player.yaw));
+    let fall = null;
+    for (let k = 0; k < 90; k++) {
+      const a = forward ? base + rand(-0.5, 0.5) : rand(0, Math.PI * 2), d = rand(16, 26);
+      const x = p.x + Math.sin(a) * d, z = p.z + Math.cos(a) * d, r = Math.hypot(x, z);
+      if (r > 80 || r < 14 || streamS(x, z) < streamW(z) + 2 || col.blocked(x, z, 1.1)) continue;
+      if (col.blocked(x, z, 3.2)) { fall = [x, z]; break; }   // a tree trunk close by to hide behind
+      if (!fall) fall = [x, z];
+    }
+    if (!fall) return false;
+    [B.x, B.z] = fall; B.yaw = Math.atan2(p.x - B.x, p.z - B.z);
+    B.state = 'lurk'; B.t = 0; B.spotted = false; B.nagged = false; B.rustle = rand(3, 6);
+    return true;
+  }
+  bfLeave() {
+    const B = this.bf, p = this.player.pos;
+    let dx = B.x - p.x, dz = B.z - p.z; const d = Math.hypot(dx, dz) || 1, r = Math.hypot(B.x, B.z) || 1, o = r > 70 ? -0.7 : 0.6;
+    dx = dx / d + (B.x / r) * o; dz = dz / d + (B.z / r) * o;
+    const l = Math.hypot(dx, dz) || 1; B.dx = dx / l; B.dz = dz / l; B.yaw = Math.atan2(B.dx, B.dz);
+    B.state = 'leave'; B.t = 0; B.stepD = 1.2;
+    if (d < 60) this.audio.sfx('bfcall', { pan: this.panTo(B.x, B.z) });
+  }
+  spotBigfoot() {
+    const B = this.bf, S = this.S, p = this.player.pos;
+    if (B.spotted) return;
+    B.spotted = true; S.bfSeen++;
+    this.audio.sfx('click'); this.flash();
+    if (this.found('bigfoot')) { this.addStars(20); this.addCoins(3); this.ui.toast('👣 You spotted Bigfoot! +20 ⭐ +3 🪙'); this.audio.say('bf_spot', 'react'); }
+    else { this.addCoins(2); this.ui.toast('👣 Bigfoot again! +2 🪙'); }
+    if (B.state === 'lurk') { B.state = 'startle'; B.t = 0; B.yaw = Math.atan2(p.x - B.x, p.z - B.z); }
+  }
+  updateBigfoot(dt) {
+    const B = this.bf, S = this.S, f = S.flags, p = this.player.pos, h = this.clock, m = B.m;
+    const evening = h >= 19.7 && h < 23.3 && (S.chapter === 'dinner' || S.chapter === 'night');
+    if (!f.bfIntro && evening && f.fireLit && !this.locked && !this.paused && !this.acting && !this.audio.busy() && this.bfLurk(true)) {
+      f.bfIntro = true; this.placeTrails();
+      this.audio.sfx('knock3', { pan: this.panTo(B.x, B.z) });
+      setTimeout(() => this.audio.say('bf_hear', 'soon'), 1300);
+    }
+    let moving = false;
+    if (B.script) {
+      const sc = B.script; sc.t += dt;
+      const k = clamp(sc.t / sc.dur, 0, 1), nx = lerp(sc.ax, sc.bx, k), nz = lerp(sc.az, sc.bz, k);
+      B.stepD += Math.hypot(nx - B.x, nz - B.z); B.x = nx; B.z = nz; B.yaw = Math.atan2(sc.bx - sc.ax, sc.bz - sc.az); moving = true;
+      if (B.stepD > 1.3) { B.stepD = 0; B.left = !B.left; const sd = B.left ? 0.22 : -0.22; this.placePrint(B.x + Math.cos(B.yaw) * sd, B.z - Math.sin(B.yaw) * sd, B.yaw, B.left); }
+      if (k >= 1) { B.script = null; B.state = 'off'; }
+    } else if (!evening || !f.bfIntro) {
+      B.state = 'off';
+    } else {
+      const dp = Math.hypot(p.x - B.x, p.z - B.z);
+      if (B.state === 'off') { B.state = 'wait'; B.wait = 10; }
+      if (B.state === 'wait') { if ((B.wait -= dt) < 0 && !this.locked && !this.bfLurk(false)) B.wait = 3; }
+      else if (B.state === 'lurk') {
+        B.t += dt;
+        let dd = Math.atan2(p.x - B.x, p.z - B.z) - B.yaw; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); B.yaw += dd * Math.min(1, dt * 1.5);
+        if ((B.rustle -= dt) < 0) { B.rustle = rand(8, 13); if (dp < 45 && !this.locked) this.audio.sfx(Math.random() < 0.3 ? 'knock3' : 'rustle', { pan: this.panTo(B.x, B.z), vol: 0.2 }); }
+        if (dp < 10) {
+          this.bfLeave();
+          if (!S.found.bigfoot && !f.bfMiss) setTimeout(() => { if (!this.bf.spotted && !f.bfMiss && !this.audio.busy()) { f.bfMiss = true; this.audio.say('bf_miss', 'minor'); } }, 2500);
+        } else if (B.t > 110) this.bfLeave();
+        else if (B.t > 45 && !B.nagged && !this.locked) { B.nagged = true; this.ui.toast('👀 Something big is watching you from the trees…'); }
+      } else if (B.state === 'startle') { B.t += dt; if (B.t > 1.1) this.bfLeave(); }
+      else if (B.state === 'leave') {
+        B.t += dt; moving = true;
+        const sp = 2.6 * dt; B.x += B.dx * sp; B.z += B.dz * sp; B.stepD += sp;
+        if (B.stepD > 1.3) {
+          B.stepD = 0; B.left = !B.left; const sd = B.left ? 0.22 : -0.22;
+          this.placePrint(B.x + B.dz * sd, B.z - B.dx * sd, B.yaw, B.left);
+          if (dp < 30) this.audio.sfx('thud', { pan: this.panTo(B.x, B.z), vol: 0.3 * (1 - dp / 30) });
+        }
+        const ax = B.x + B.dx * 2.5, az = B.z + B.dz * 2.5;
+        if (streamS(ax, az) < streamW(az) + 1.2 || Math.hypot(ax, az) > 86) {
+          const sx = B.dz, sz = -B.dx, flip = streamS(B.x + sx * 3, B.z + sz * 3) < streamS(B.x - sx * 3, B.z - sz * 3) || Math.hypot(B.x + sx * 3, B.z + sz * 3) > 86;
+          B.dx = flip ? -sx : sx; B.dz = flip ? -sz : sz; B.yaw = Math.atan2(B.dx, B.dz);
+        }
+        if (B.t > 9) { B.state = 'wait'; B.wait = rand(35, 55); }
+      }
+    }
+    const vis = !!B.script || B.state === 'lurk' || B.state === 'startle' || B.state === 'leave';
+    m.group.visible = vis;
+    if (!vis) { B.it.y = -50; return; }
+    const gy = groundY(B.x, B.z);
+    if (moving) {
+      B.ph += dt * 5.2; const s1 = Math.sin(B.ph);
+      m.legL.rotation.x = s1 * 0.55; m.legR.rotation.x = -s1 * 0.55; m.armL.rotation.x = -s1 * 0.45; m.armR.rotation.x = s1 * 0.45;
+      m.group.position.set(B.x, gy + Math.abs(Math.cos(B.ph)) * 0.06, B.z);
+    } else {
+      B.ph += dt; const s1 = Math.sin(B.ph * 0.8);
+      m.legL.rotation.x = m.legR.rotation.x = 0; m.armL.rotation.x = s1 * 0.06; m.armR.rotation.x = -s1 * 0.06;
+      m.group.position.set(B.x, gy, B.z);
+    }
+    m.group.rotation.y = B.yaw; m.group.rotation.z = moving ? 0 : Math.sin(B.ph * 0.5) * 0.03;
+    B.it.x = B.x; B.it.z = B.z; B.it.y = gy + 1.6;
   }
 
   // ---------- animals ----------
@@ -558,7 +792,7 @@ export class Game {
       f.woodTask = true; S.tinder = 3; S.kindling = 5; S.logs = Math.max(3, S.logs); C.pile.visible = true; f.chopDone = true;
       this.its.filter(it => it.tag === 'fuel').forEach(it => { it.dead = true; it.mesh.visible = false; });
     }
-    if (ch === 'dusk') { f.torch = true; f.fireLit = true; fp.tinder.visible = fp.kindling.visible = fp.logs.visible = true; this.world.fx.fire.target = 1; this.world.fx.fire.level = 1; if (this.clock < 19.6) this.clock = 19.6; }
+    if (ch === 'dusk') { if (this.cap < 20.3) this.phase(20.3, 6); f.torch = true; f.fireLit = true; fp.tinder.visible = fp.kindling.visible = fp.logs.visible = true; this.world.fx.fire.target = 1; this.world.fx.fire.level = 1; if (this.clock < 19.6) this.clock = 19.6; }
     if (ch === 'dinner') { f.waterTask = f.kettleFull = f.kettleHung = f.dinner = true; fp.tripod.visible = fp.kettle.visible = true; if (this.clock < 20.4) this.clock = 20.4; }
     if (ch === 'night') { f.marsh = f.stars = f.owl = f.owlHeard = f.fireOut = f.bed = true; this.world.fx.fire.target = 0; this.world.fx.fire.level = 0; fp.tripod.visible = fp.kettle.visible = false; if (this.clock < 22.4) this.clock = 22.4; }
     if (ch === 'sleep') { f.slept = true; if (this.clock < 29.5) this.clock = 29.5; }
@@ -689,7 +923,9 @@ export class Game {
     const dx = Math.sin(yaw), dz = Math.cos(yaw);
     // lie at the tent door, looking out at the camp and the stars
     const door = (C.t3.group.visible ? 2.47 : C.t2.group.visible ? 2.75 : 1.2) + 0.35;
-    this.player.place(P.tent.x + dx * door, P.tent.z + dz * door, yaw + Math.PI, 0.36);
+    // (lie a little to one side of the small tent's front guy rope so it isn't right in front of your eyes)
+    const sideOff = C.t1.group.visible ? 0.55 : 0;
+    this.player.place(P.tent.x + dx * door + dz * sideOff, P.tent.z + dz * door - dx * sideOff, yaw + Math.PI, 0.36);
     this.player.eye = 0.5; this.player.pos.y = groundY(this.player.pos.x, this.player.pos.z);
     S.flags.torch = false;
     const fox = this.critters.find(c => c.kind === 'fox');
@@ -700,9 +936,12 @@ export class Game {
     const off = this.addTicker(dt => sky.starGroup.rotateOnWorldAxis(axis, -dt * 0.035));
     const tAnim = this.timeTo(28.9, 24);
     setTimeout(() => { fox.script = { t: 0, dur: 9, ax: base.x + side.x * 8, az: base.z + side.z * 8, bx: base.x - side.x * 8, bz: base.z - side.z * 8 }; }, 7000);
+    // a shadowy visitor in the night…
+    const far = new THREE.Vector3(P.tent.x + dx * 14, 0, P.tent.z + dz * 14), B = this.bf;
+    setTimeout(() => { B.x = far.x - side.x * 13; B.z = far.z - side.z * 13; B.stepD = 0; B.script = { t: 0, dur: 11, ax: B.x, az: B.z, bx: far.x + side.x * 13, bz: far.z + side.z * 13 }; S.flags.bfNight = true; }, 9500);
     await this.say('sleep');
     await tAnim;
-    off(); fox.script = null; fox.state = 'idle'; fox.x = fox.home.x; fox.z = fox.home.z;
+    off(); fox.script = null; fox.state = 'idle'; fox.x = fox.home.x; fox.z = fox.home.z; B.script = null; B.state = 'off';
     await this.ui.fade(1, 1200);
     sky.starGroup.quaternion.identity();
     this.clock = 29.45; S.hunger = Math.min(S.hunger, 28);
@@ -717,6 +956,7 @@ export class Game {
     this.phase(31.5, 8);
     this.setObj('Good morning!', null);
     await this.say('dawn');
+    if (f.bfNight) this.ui.toast('👣 Bigfoot walked past your tent in the night! Look for its footprints.');
     this.setObj('Eat breakfast: open your 🎒 backpack (or cook on the fire)', null);
     document.getElementById('btnBag').classList.add('glowbtn');
     this.say('breakfast');
@@ -760,6 +1000,8 @@ export class Game {
       ['Eat breakfast', f.breakfast], ['Leave no trace', f.litterDone], ['Pack up the tent', f.packed],
       ['Extra: catch a fish', S.fishCaught > 0], ['Extra: spot 3 kinds of animal', ['deer', 'rabbit', 'squirrel', 'fox'].filter(k => S.found[k]).length >= 3],
       ['Extra: build 3 camp upgrades', S.upgrades.size >= 3],
+      ['Extra: spot Bigfoot 👣', S.found.bigfoot], ['Extra: photograph 5 Bigfoot footprints', S.prints >= 5],
+      ['Extra: find 3 rare treasures at the edge of the forest', S.rareFound >= 3], ['Extra: spot 3 poisonous plants', S.poisonSpotted >= 3],
     ].map(([text, done]) => ({ text, done: !!done }));
   }
 
@@ -784,8 +1026,9 @@ export class Game {
     if (S.hunger <= 30 && !S.flags.h1) { if (!this.audio.busy()) { S.flags.h1 = true; this.audio.say('h1', 'minor'); this.audio.sfx('tummy'); } }
     if (S.hunger <= 12 && !S.flags.h2) { if (!this.audio.busy()) { S.flags.h2 = true; this.audio.say('h2', 'minor'); this.audio.sfx('yawn'); } }
     if (S.hunger > 45) S.flags.h1 = S.flags.h2 = false;
-    this.player.speedMul = S.hunger > 30 ? 1 : S.hunger > 12 ? 0.72 : 0.5;
-    const tired = S.hunger > 30 ? 0 : (30 - S.hunger) / 30;
+    if (S.sick > 0 && !this.paused) S.sick = Math.max(0, S.sick - dt);
+    this.player.speedMul = (S.hunger > 30 ? 1 : S.hunger > 12 ? 0.72 : 0.5) * (S.sick > 0 ? 0.6 : 1);
+    const tired = Math.min(1, (S.hunger > 30 ? 0 : (30 - S.hunger) / 30) + (S.sick > 0 ? 0.55 : 0));
     this.player.droop += ((tired > 0.4 ? (Math.sin(this.t * 0.5) * 0.5 + 0.5) * tired : 0) - this.player.droop) * dt;
     this.ui.vignette(0.25 + tired * 0.55);
     // boundary: turn the player back
@@ -802,6 +1045,11 @@ export class Game {
       }
     }
     if (r > 44 && S.flags.tentDone && !S.flags.forestIntro && !this.audio.busy()) { S.flags.forestIntro = true; this.audio.say('forest_intro', 'minor'); }
+    if (r > 60 && S.flags.forestIntro && !S.flags.rareHint && !this.locked && !this.audio.busy()) { S.flags.rareHint = true; this.audio.say('rare_hint', 'minor'); }
+    if ((this.pTimer = (this.pTimer || 0) - dt) < 0) {
+      this.pTimer = 0.5;
+      if (!S.flags.pWarn && S.flags.tentDone && !this.locked && !this.audio.busy() && this.poisonIts.some(it => !it.dead && Math.hypot(p.x - it.x, p.z - it.z) < 7)) { S.flags.pWarn = true; this.audio.say('p_warn', 'minor'); }
+    }
     // owl hoots at night once heard
     if (S.flags.owlHeard && !S.flags.owl && S.chapter === 'night') {
       if ((this.hootTimer -= dt) < 0) {
@@ -813,6 +1061,7 @@ export class Game {
     // kettle steam
     if (S.flags.kettleHung && !S.flags.fireOut && Math.random() < dt * 1.2) this.world.fx.burst(P.fire.x + 0.3, CAMP_Y + 1.1, P.fire.z, '#cfd6de', 1, 0.2, 5, 1.4, 0.6);
     this.updateFauna(dt);
+    this.updateBigfoot(dt);
     // interactables
     let best = null, bd = 1e9;
     for (const it of this.its) {

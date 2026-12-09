@@ -24,6 +24,10 @@ export class UI {
     $('starCount').textContent = n;
     if (pop) { const el = $('stars'); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
   }
+  coins(n, pop) {
+    $('coinCount').textContent = n;
+    if (pop) { const el = $('coins'); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+  }
   hunger(v) {
     const f = $('hungerFill');
     f.style.width = clamp(v, 0, 100) + '%';
@@ -115,10 +119,10 @@ export class UI {
     });
   }
 
-  choose(title, options) {
+  choose(title, options, sub = '') {
     // options: [{label, icon, value}] -> Promise(value|null)
     return new Promise(res => {
-      const card = this.openModal(`<h2>${title}</h2><div class="grid">${options.map((o, i) => `<button class="tile" data-i="${i}"><span class="big">${o.icon}</span>${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('')}</div>`);
+      const card = this.openModal(`<h2>${title}</h2>${sub ? `<p class="sub big-sub">${esc(sub)}</p>` : ''}<div class="grid">${options.map((o, i) => `<button class="tile" data-i="${i}"><span class="big">${o.icon}</span>${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('')}</div>`);
       this.onModalClose = () => res(null);
       card.querySelectorAll('.tile').forEach(b => b.onclick = () => { this.onModalClose = null; this.G.audio.sfx('tap'); this.closeModal(); res(options[+b.dataset.i].value); });
     });
@@ -148,7 +152,7 @@ export class UI {
       body = `<div class="grid">${G.NATURE.map(n => S.found[n.id] ? `<div class="tile found"><span class="big">${n.emoji}</span>${esc(n.name)}</div>` : `<div class="tile unknown"><span class="big">❔</span>???</div>`).join('')}</div>`;
     } else {
       body = `<ul class="tasks">${G.taskList().map(t => `<li class="${t.done ? 'done' : ''}">${t.done ? '✅' : '⬜'} ${esc(t.text)}</li>`).join('')}</ul>
-        <p class="sub">🐟 Fish caught: ${S.fishCaught} &nbsp; ⭐ Stars: ${S.stars} &nbsp; 🏕️ Upgrades: ${S.upgrades.size}</p>`;
+        <p class="sub">🐟 Fish caught: ${S.fishCaught} &nbsp; ⭐ Stars: ${S.stars} &nbsp; 🪙 Coins: ${S.coins} &nbsp; 🦶 Footprints: ${S.prints} &nbsp; 🏕️ Upgrades: ${S.upgrades.size}</p>`;
     }
     const card = this.openModal(`<h2>📖 Forest Journal</h2>${tabs}<div class="jbody">${body}</div>`, { wide: true });
     card.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { G.audio.sfx('tap'); this.closeModal(); this.journal(b.dataset.t); });
@@ -162,7 +166,10 @@ export class UI {
         const built = S.upgrades.has(u.id), locked = u.needs && !S.upgrades.has(u.needs);
         return `<button class="tile ${built ? 'built' : ''} ${locked ? 'locked' : ''}" data-u="${u.id}" ${built || locked ? 'disabled' : ''}><span class="big">${u.emoji}</span>${esc(u.name)}<small>${built ? '✅ Built' : locked ? '🔒 Build the dome tent first' : '⭐ ' + u.cost}</small></button>`;
       }).join('')}</div>
-      <button class="big-btn quiz">❓ Forest quiz: win ⭐ 10</button>`, { wide: true });
+      <button class="big-btn quiz">❓ Forest quiz: win ⭐ 10</button>
+      ${S.coins ? `<button class="big-btn swap">🪙 Swap ${S.coins} gold coin${S.coins > 1 ? 's' : ''} for ⭐ ${S.coins * 5}</button>` : '<p class="sub">🪙 Find Bigfoot footprints and rare treasures to earn gold coins (1 🪙 = 5 ⭐).</p>'}`, { wide: true });
+    const sw = card.querySelector('.swap');
+    if (sw) sw.onclick = () => { G.swapCoins(); this.closeModal(); this.board(); };
     card.querySelectorAll('.tile[data-u]').forEach(b => b.onclick = () => { G.audio.sfx('tap'); this.closeModal(); G.buyUpgrade(b.dataset.u); });
     card.querySelector('.quiz').onclick = () => { G.audio.sfx('tap'); this.closeModal(); G.quiz(); };
   }
@@ -203,7 +210,9 @@ export class UI {
       <div>📍 <b>Walk there:</b> click the ground.</div></div>`}
       <div class="help"><div>🎯 Follow the <b>glowing light</b> to find your next job.</div>
       <div>🍎 Watch your <b>food bar</b>. Eat from your 🎒 backpack when you are hungry.</div>
-      <div>⭐ Earn stars and spend them at the <b>camp board</b>.</div></div>
+      <div>⭐ Earn stars and spend them at the <b>camp board</b>.</div>
+      <div>🪙 Find <b>Bigfoot footprints</b> and <b>rare treasures</b> for gold coins.</div>
+      <div>☠️ Some berries and mushrooms are <b>poisonous</b>. Look closely before you eat!</div></div>
       <button class="big-btn go">OK!</button>`);
     $('modal').querySelector('.go').onclick = () => this.closeModal();
   }
@@ -221,6 +230,8 @@ export class UI {
         <div><span>🐟</span><b>${S.fishCaught}</b>fish caught</div>
         <div><span>🔍</span><b>${Object.keys(S.found).length}/${G.NATURE.length}</b>nature finds</div>
         <div><span>🏕️</span><b>${S.upgrades.size}</b>camp upgrades</div>
+        <div><span>🪙</span><b>${S.coinsTotal}</b>gold coins</div>
+        <div><span>👣</span><b>${S.found.bigfoot ? 'Yes!' : 'Not yet'}</b>Bigfoot spotted</div>
       </div>
       <details><summary>📚 Words you learned</summary><div class="words">${words.map(w => `<div class="word"><span class="we">${L.glossary[w][0]}</span><b>${esc(w)}</b><span>${esc(L.glossary[w][1])}</span></div>`).join('')}</div></details>
       <div class="menu"><button class="big-btn" data-a="again">🔁 Play again</button><button class="big-btn" data-a="other">${G.level === 'y3' ? '🧭 Try Year 7' : '🌲 Try Year 3'}</button></div>

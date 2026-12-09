@@ -439,7 +439,7 @@ function makeFx(scene, Q) {
   const motes = new THREE.Points(mg, mm); motes.frustumCulled = false; scene.add(motes);
 
   // generic item glows (collectibles)
-  const GL = 96;
+  const GL = 200;
   const gg = new THREE.BufferGeometry();
   const gp = new Float32Array(GL * 3), gs = new Float32Array(GL), gc = new Float32Array(GL * 3), gd = new Float32Array(GL);
   for (let i = 0; i < GL; i++) { gp[i * 3 + 1] = -999; gd[i] = Math.random() * 10; }

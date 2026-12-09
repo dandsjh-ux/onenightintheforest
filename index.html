@@ -55,7 +55,8 @@ button { font-family: inherit; color: inherit; cursor: pointer; -webkit-tap-high
 .pills { display: flex; gap: 6px; flex-wrap: wrap; }
 .pill { background: rgba(255,247,232,.92); border-radius: 999px; padding: 3px 12px 2px; font-weight: 700; font-size: 17px; line-height: 1.5;
   box-shadow: 0 2px 6px rgba(0,0,0,.18); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-#stars.pop { animation: pop .45s; }
+#stars.pop, #coins.pop { animation: pop .45s; }
+.sub.big-sub { font-size: 19px; font-weight: 700; color: #5a3d1e; }
 @keyframes pop { 40% { transform: scale(1.25); background: #ffe28a; } }
 #hungerBox .bar { width: 74px; height: 12px; border-radius: 6px; background: #e4d5bd; overflow: hidden; }
 #hungerFill { height: 100%; width: 75%; background: var(--green); border-radius: 6px; transition: width .4s, background .4s; }
@@ -272,6 +273,7 @@ button.tile:active { transform: translateY(3px); box-shadow: 0 1px 0 #e2ceaa; }
     <div class="pills">
       <div class="pill" id="clock"><span id="clockIcon">🌅</span><span id="clockTime">5:30 pm</span></div>
       <div class="pill" id="stars">⭐ <span id="starCount">0</span></div>
+      <div class="pill" id="coins">🪙 <span id="coinCount">0</span></div>
       <div class="pill" id="hungerBox" title="Food">🍎 <div class="bar"><div id="hungerFill"></div></div></div>
     </div>
     <div id="objective" class="hidden"></div>
