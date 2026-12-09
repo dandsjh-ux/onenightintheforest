@@ -1,0 +1,6 @@
+node_modules/
+.claude/
+*.pcm
+*.wav
+.DS_Store
+Thumbs.db
